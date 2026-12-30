@@ -58,7 +58,7 @@ public class MultidimensionalCounter {
 	 * 		Counter sizes (number of slots in each dimension).
 	 *
 	 * @throws NotStrictlyPositiveException
-	 * 		if one of the sizes is negative or zero.
+	 * 		if one of the sizes is negative. A zero-length axis gives an empty array.
 	 */
 	public MultidimensionalCounter(int... size) throws NotStrictlyPositiveException {
 		dimension = size.length;
@@ -67,22 +67,19 @@ public class MultidimensionalCounter {
 		uniCounterOffset = new int[dimension];
 
 		last = dimension - 1;
-		if (dimension == 0) {
-			totalSize = 1;
-		} else {
-			int tS = size[last];
-			for (int i = 0; i < last; i++) {
-				int count = 1;
-				for (int j = i + 1; j < dimension; j++) {
-					count *= size[j];
-				}
-				uniCounterOffset[i] = count;
-				tS *= size[i];
+		boolean empty = false;
+		for (int length : size) {
+			if (length < 0) {
+				throw new NotStrictlyPositiveException(length);
 			}
-			uniCounterOffset[last] = 0;
-
-			totalSize = tS;
+			empty |= length == 0;
 		}
+		int slots = empty ? 0 : 1;
+		for (int i = last; i >= 0; i--) {
+			uniCounterOffset[i] = slots;
+			slots = Math.multiplyExact(slots, size[i]);
+		}
+		totalSize = slots;
 	}
 
 	/**
@@ -108,25 +105,15 @@ public class MultidimensionalCounter {
 	public int[] getCounts(int index) throws OutOfRangeException {
 		if (index < 0 ||
 				index >= totalSize) {
-			throw new OutOfRangeException(index, 0, totalSize);
+			throw new OutOfRangeException(index, 0, totalSize - 1);
 		}
 
 		final int[] indices = new int[dimension];
 
-		int count = 0;
-		for (int i = 0; i < last; i++) {
-			int idx = 0;
-			final int offset = uniCounterOffset[i];
-			while (count <= index) {
-				count += offset;
-				++idx;
-			}
-			--idx;
-			count -= offset;
-			indices[i] = idx;
+		for (int i = last; i >= 0; i--) {
+			indices[i] = index % size[i];
+			index /= size[i];
 		}
-
-		indices[last] = index - count;
 
 		return indices;
 	}
@@ -148,7 +135,7 @@ public class MultidimensionalCounter {
 	 */
 	public int getCount(int... c)
 			throws OutOfRangeException, DimensionMismatchException {
-		if (c.length != dimension || dimension == 0) {
+		if (c.length != dimension) {
 			throw new DimensionMismatchException(c.length, dimension);
 		}
 		int count = 0;
@@ -160,7 +147,7 @@ public class MultidimensionalCounter {
 			}
 			count += uniCounterOffset[i] * c[i];
 		}
-		return count + c[last];
+		return count;
 	}
 
 	/**
@@ -188,7 +175,7 @@ public class MultidimensionalCounter {
 	public String toString() {
 		final StringBuilder sb = new StringBuilder();
 		for (int i = 0; i < dimension; i++) {
-			sb.append("[").append(getCount(i)).append("]");
+			sb.append("[").append(size[i]).append("]");
 		}
 		return sb.toString();
 	}
